@@ -1,0 +1,26 @@
+{
+  "name": "amo-architecture-skill",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent skill and zero-dependency Backend AMO (JS/TS + Python) & Visual AMOT architecture verification toolkit",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mylscompany/amo-architecture.git"
+  },
+  "keywords": ["amo", "amot", "atomic-design", "architecture-guard", "design-tokens", "agent-skill", "claude-code"],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "audit": "node scripts/audit_amo.mjs",
+    "check:backend": "node scripts/check_backend_amo_layers.mjs",
+    "check:cycles": "node scripts/check_no_cycles.mjs",
+    "check:magic": "node scripts/check_no_magic.mjs",
+    "check:ui": "node scripts/check_ui_amo_layers.mjs",
+    "check:css": "node scripts/check_css_tokens.mjs",
+    "install-skill": "node scripts/install-skill.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
