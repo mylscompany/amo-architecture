@@ -1,6 +1,6 @@
 {
   "name": "amo-architecture-skill",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Agent skill and zero-dependency Backend AMO (JS/TS + Python) & Visual AMOT architecture verification toolkit",

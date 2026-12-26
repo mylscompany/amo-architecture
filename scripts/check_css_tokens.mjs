@@ -21,7 +21,7 @@ import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { walkFiles } from './lib/module-graph.mjs';
 
-const VAR_DECL_RE = /(--[a-zA-Z0-9_-]+)\s*:/g;
+const VAR_DECL_RE = /(?:^|[;{])\s*(--[a-zA-Z0-9_-]+)\s*:/gm;
 const VAR_USE_RE = /var\(\s*(--[a-zA-Z0-9_-]+)/g;
 const HEX_COLOR_RE = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
 const FUNC_COLOR_RE = /\b(?:rgba?|hsla?)\s*\(/gi;
@@ -29,6 +29,17 @@ const SCROLLBAR_RE = /\bscrollbar-(?:width|color)\b|::-webkit-scrollbar/g;
 const FONT_SIZE_RE = /\bfont-size\s*:\s*([^;}]+)/gi;
 const BORDER_RADIUS_RE = /\bborder-radius\s*:\s*([^;}]+)/gi;
 const ALLOWED_RAW_SIZE_RE = /^(?:var\(--[a-zA-Z0-9_-]+(?:\s*,[^)]+)?\)|inherit|initial|unset|none|0|0px|50%|100%|9999px)$/i;
+const RAW_UNIT_NUMBER_RE = /\b\d+(?:\.\d+)?(?:px|rem|em|pt)\b/i;
+
+function isTokenizedSize(val) {
+  const trimmed = val.trim();
+  if (ALLOWED_RAW_SIZE_RE.test(trimmed)) return true;
+  if (/var\(\s*--[a-zA-Z0-9_-]+/.test(trimmed)) {
+    const withoutVars = trimmed.replace(/var\([^)]*\)/g, '');
+    return !RAW_UNIT_NUMBER_RE.test(withoutVars);
+  }
+  return false;
+}
 const DS_LAYER_FILE_RE = /^(?:02-figma-atoms|03-figma-molecules|04-figma-organisms|05-figma-templates)\.css$/i;
 const SCREEN_CSS_RE = /screen/i;
 const SCREEN_VISUAL_PROP_RE = /\b(?:background(?:-color)?|border(?:-color|-radius)?|box-shadow|color|font-size)\s*:/gi;
@@ -43,15 +54,27 @@ function stripCssComments(src) {
 function extractCssSelectors(cssText) {
   const selectors = [];
   let buf = '';
+  let skipDepth = 0;
   for (let i = 0; i < cssText.length; i += 1) {
     const ch = cssText[i];
     if (ch === '{') {
-      const header = buf.trim().replace(/\s+/g, ' ');
-      if (header && !header.startsWith('@')) selectors.push(header);
+      if (skipDepth > 0) {
+        skipDepth += 1;
+      } else {
+        const header = buf.trim().replace(/\s+/g, ' ');
+        if (/^@(?:font-face|-webkit-keyframes|keyframes)\b/i.test(header)) {
+          skipDepth = 1;
+        } else if (header && !header.startsWith('@')) {
+          selectors.push(header);
+        }
+      }
       buf = '';
-    } else if (ch === '}' || ch === ';') {
+    } else if (ch === '}') {
+      if (skipDepth > 0) skipDepth -= 1;
       buf = '';
-    } else {
+    } else if (ch === ';') {
+      buf = '';
+    } else if (skipDepth === 0) {
       buf += ch;
     }
   }
@@ -154,13 +177,13 @@ export function checkCssTokens({
       if (!allowRawSizes) {
         for (const m of src.matchAll(FONT_SIZE_RE)) {
           const val = m[1].trim();
-          if (!ALLOWED_RAW_SIZE_RE.test(val)) {
+          if (!isTokenizedSize(val)) {
             untokenizedSizes.push(`${rel}: font-size: ${val}`);
           }
         }
         for (const m of src.matchAll(BORDER_RADIUS_RE)) {
           const val = m[1].trim();
-          if (!ALLOWED_RAW_SIZE_RE.test(val)) {
+          if (!isTokenizedSize(val)) {
             untokenizedSizes.push(`${rel}: border-radius: ${val}`);
           }
         }
@@ -192,9 +215,7 @@ export function checkCssTokens({
     }
 
     if (checkDeadClasses && markupDir) {
-      for (const line of src.split('\n')) {
-        const idx = line.indexOf('{');
-        const selectorPart = idx >= 0 ? line.slice(0, idx) : line;
+      for (const selectorPart of extractCssSelectors(src)) {
         for (const m of selectorPart.matchAll(CLASS_DEF_RE)) {
           if (!definedClasses.has(m[1])) definedClasses.set(m[1], rel);
         }
@@ -208,9 +229,20 @@ export function checkCssTokens({
     const markupFiles = walkFiles(absMarkupDir, MARKUP_EXTS);
     const corpus = markupFiles.map((f) => readFileSync(resolve(absMarkupDir, f), 'utf8')).join('\n');
     for (const [cls, file] of definedClasses.entries()) {
-      if (!corpus.includes(cls)) {
-        deadClasses.push(`${file}: .${cls}`);
+      if (corpus.includes(cls)) continue;
+      const modIdx = cls.indexOf('--');
+      if (modIdx > 0) {
+        const prefix = cls.slice(0, modIdx + 2);
+        if (
+          corpus.includes(`${prefix}\${`) ||
+          corpus.includes(`'${prefix}'`) ||
+          corpus.includes(`"${prefix}"`) ||
+          corpus.includes(`\`${prefix}`)
+        ) {
+          continue;
+        }
       }
+      deadClasses.push(`${file}: .${cls}`);
     }
   }
 

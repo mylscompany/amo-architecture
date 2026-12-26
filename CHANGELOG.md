@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-12-26
+
+- Fixed CSS parser precision in `scripts/check_css_tokens.mjs`:
+  - `VAR_DECL_RE` no longer flags BEM modifier pseudo-classes (e.g. `.ds-btn--primary:hover`) as custom property declarations.
+  - `deadClasses` now skips `@font-face` / `@keyframes` blocks (no more `.ttf` hits) and recognizes dynamic BEM modifier prefixes (`` `ds-btn--${tone}` ``).
+  - `untokenizedSizes` now allows `calc()` / `clamp()` expressions composed purely of `var(--...)` tokens with zero raw unit numbers.
+
 ## 1.0.0 — 2026-12-26
 
 Initial public release.

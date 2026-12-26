@@ -63,16 +63,19 @@ test('checkCssTokens enforces sterile 5-layer AMOT CSS rules', () => {
 
     fs.writeFileSync(
       path.join(cssDir, '01-figma-tokens.css'),
-      ':root { --color-bg: #fff; --color-fg: #111; --fs-md: 14px; --r-sm: 6px; }\n',
+      '@font-face { font-family: "Inter"; src: url("/inter.ttf") format("truetype"); }\n:root { --color-bg: #fff; --color-fg: #111; --fs-md: 14px; --r-sm: 6px; --space-2: 2px; }\n',
     );
     fs.writeFileSync(
       path.join(cssDir, '02-figma-atoms.css'),
-      '.atom-btn { background: var(--color-bg); color: var(--color-fg); font-size: var(--fs-md); border-radius: var(--r-sm); }\n* { scrollbar-width: thin; }\n',
+      '.atom-btn--primary:hover { background: var(--color-bg); color: var(--color-fg); font-size: var(--fs-md); border-radius: calc(var(--r-sm) + var(--space-2)); }\n* { scrollbar-width: thin; }\n',
     );
-    fs.writeFileSync(path.join(markupDir, 'view.js'), 'export const c = "atom-btn";\n');
+    fs.writeFileSync(path.join(markupDir, 'view.js'), 'export const c = (t) => `atom-btn--${t}`;\n');
 
     const clean = checkCssTokens({ cssDir, markupDir, checkDeadClasses: true });
     assert.equal(clean.ok, true);
+    assert.deepEqual(clean.rogueVarDeclarations, []);
+    assert.deepEqual(clean.untokenizedSizes, []);
+    assert.deepEqual(clean.deadClasses, []);
 
     fs.writeFileSync(
       path.join(cssDir, '03-figma-molecules.css'),
